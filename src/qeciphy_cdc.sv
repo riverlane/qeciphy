@@ -33,6 +33,8 @@ module qeciphy_cdc (
     input  logic rx_fifo_overflow_rclk_i,     // RX FIFO overflow status
     input  logic rx_datapath_aligned_rclk_i,  // RX datapath reset done status
     output logic rx_enable_rclk_o,            // RX enable control
+    input  logic rx_commadet_i,               // RX Comma Detect
+    input  logic rx_byte_aligned_rclk_i,    // RX Byte Aligned status
 
     // =========================================================================
     // TX Clock Domain Interface  
@@ -51,6 +53,7 @@ module qeciphy_cdc (
     input logic f_clk_i,              // Free running clock
     input logic f_rst_n_i,            // Free running domain active-low reset
     input logic gt_power_good_fclk_i, // GT power good status
+    input logic cdr_stable_i,         // Clock and Data Recovery status
 
     // =========================================================================
     // AXI Stream Clock Domain Interface
@@ -68,7 +71,10 @@ module qeciphy_cdc (
     output logic rx_rdy_aclk_o,              // RX ready status
     output logic remote_rx_rdy_aclk_o,       // Remote RX ready status
     output logic rx_fifo_overflow_aclk_o,    // RX FIFO overflow status
-    output logic rx_datapath_aligned_aclk_o  // RX datapath reset done status
+    output logic rx_datapath_aligned_aclk_o, // RX datapath reset done status
+    output logic rx_commadet_aclk_o,
+    output logic cdr_stable_aclk_o,
+    output logic rx_byte_aligned_aclk_o
 );
 
    // =========================================================================
@@ -172,6 +178,27 @@ module qeciphy_cdc (
        .dst_clk(axis_clk_i),
        .dst_rst_n(axis_rst_n_i),
        .dst_out(tx_active_aclk_o)
+   );
+
+   riv_synchronizer_2ff i_cdc_rx_commadet_aclk (
+       .src_in(rx_commadet_i),
+       .dst_clk(axis_clk_i),
+       .dst_rst_n(axis_rst_n_i),
+       .dst_out(rx_commadet_aclk_o)
+   );
+
+   riv_synchronizer_2ff i_cdc_rx_byte_aligned_aclk (
+       .src_in(rx_byte_aligned_rclk_i),
+       .dst_clk(axis_clk_i),
+       .dst_rst_n(axis_rst_n_i),
+       .dst_out(rx_byte_aligned_aclk_o)
+   );
+
+   riv_synchronizer_2ff i_cdc_cdr_stable_aclk (
+       .src_in(cdr_stable_i),
+       .dst_clk(axis_clk_i),
+       .dst_rst_n(axis_rst_n_i),
+       .dst_out(cdr_stable_aclk_o)
    );
 
 endmodule

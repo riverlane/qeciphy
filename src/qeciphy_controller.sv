@@ -90,7 +90,7 @@ module qeciphy_controller (
    // Maps internal detailed states to external simplified status codes
 
    assign status_o         = status;
-   assign fsm_state_o      = status;
+   assign fsm_state_o      = state;
 
    always_comb begin
       case (state)

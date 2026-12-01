@@ -13,6 +13,12 @@ module qeciphy_gt_xilinx #(
     output logic gt_tx_p_o,
     output logic gt_tx_n_o,
 
+    // Signals to and from QPLL in GTE4_COMMON
+    input logic qpll0lock_i,
+    output logic qpll0reset_o,
+    input logic qpll0clk_i,
+    input logic qpll0refclk_i,
+
     input  logic f_clk_i,
     input  logic gt_rst_n_i,
     output logic gt_power_good_o,
@@ -27,7 +33,11 @@ module qeciphy_gt_xilinx #(
     output logic        rx_clk_2x_o,
     output logic [31:0] rx_tdata_o,
     output logic        gt_rx_rst_done_o,
-    output logic        rx_byte_aligned_o
+    output logic        rx_byte_aligned_o,
+
+    // Debug signals out
+    output logic rxcommadet_o,
+    output logic cdr_stable_o
 );
 
    // -------------------------------------------------------------
@@ -41,14 +51,17 @@ module qeciphy_gt_xilinx #(
    logic rxmcommaalignen;
    logic rxbyteisaligned;
    logic rxbyterealign;
+   (* mark_debug = "true" *)
    logic rxcommadet;
    logic rx_comma_align_en;
 
    logic rx_byte_aligned;
    logic rx_datapath_resetn;
 
+    (* mark_debug = "true" *)
    logic gt_tx_rst_done;
    logic gt_tx_rst_done_reg;
+   (* mark_debug = "true" *)
    logic gt_rx_rst_done;
    logic gt_rx_rst_done_reg;
 
@@ -56,6 +69,7 @@ module qeciphy_gt_xilinx #(
    assign rx_byte_aligned_o = rx_byte_aligned;
    assign gt_tx_rst_done_o  = gt_tx_rst_done_reg;
    assign gt_rx_rst_done_o  = gt_rx_rst_done_reg;
+   assign rxcommadet_o = rxcommadet;
 
    // Capture gt_tx_rst_done in its own clock domain to cleanup any potential glitches
    always_ff @(posedge tx_clk_2x_o or negedge gt_rst_n_i) begin
@@ -136,8 +150,9 @@ module qeciphy_gt_xilinx #(
          assign userclk_rx_reset = ~rxpmaresetdone;
 
          //debug
+         (* mark_debug = "true" *)
          logic cdr_stable;
-
+         assign cdr_stable_o = cdr_stable;
          qeciphy_gty_transceiver transceiver (
              .gtwiz_userclk_tx_active_in        (~userclk_tx_reset),
              .gtwiz_userclk_rx_active_in        (~userclk_rx_reset),
@@ -152,10 +167,17 @@ module qeciphy_gt_xilinx #(
              .gtwiz_reset_rx_done_out           (gt_rx_rst_done),
              .gtwiz_userdata_tx_in              (tx_tdata_i),
              .gtwiz_userdata_rx_out             (rx_tdata_o),
-             .gtrefclk00_in                     (gt_ref_clk_i),
-             .qpll0lock_out                     (),
-             .qpll0outclk_out                   (),
-             .qpll0outrefclk_out                (),
+             //  Take GTE4_COMMON up to top level
+             //  .gtrefclk00_in                     (gt_ref_clk_i),
+             //  .qpll0lock_out                     (),
+             //  .qpll0outclk_out                   (),
+             //  .qpll0outrefclk_out                (),
+             .gtwiz_reset_qpll0lock_in          (qpll0lock_i),        // 1-bit input from shared GTYE4_COMMON
+             .gtwiz_reset_qpll0reset_out        (qpll0reset_o),       // 1-bit output to shared GTYE4_COMMON
+             .qpll0clk_in                       (qpll0clk_i),         // 1-bit input from shared GTYE4_COMMON
+             .qpll0refclk_in                    (qpll0refclk_i),      // 1-bit input from shared GTYE4_COMMON
+             .qpll1clk_in                       (1'b0),               // Unused QPLL1 -> tie low
+             .qpll1refclk_in                    (1'b0),               // Unused QPLL1 -> tie low
              .gtyrxn_in                         (gt_rx_n_i),
              .gtyrxp_in                         (gt_rx_p_i),
              .gtytxn_out                        (gt_tx_n_o),
