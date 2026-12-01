@@ -46,6 +46,7 @@ report_link
 
 # Load design files
 set vcs_args "-cm_libs vy"
+append vcs_args " +incdir+src"
 append vcs_args " $env(VCF_FILES)"
 append vcs_args " $HARNESS_FILE"
 
