@@ -1,13 +1,4 @@
 // vim: set ts=3 sw=3 et :
-// -------------------------------------------------------------
-// This file contains proprietary and confidential information.
-//
-//           (c) Copyright Riverlane Limited 2026
-//               All rights reserved.
-//
-// Release information: Internal-development
-//
-// -------------------------------------------------------------
 
 // Implements a parallelised scrambler polynomial as specified in IEEE802.3 10GBASE-R.
 // 1. Has a fixed relationship between shift registers, st. only DAT_W >= POL_W is supported

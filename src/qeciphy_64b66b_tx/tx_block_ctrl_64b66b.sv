@@ -1,13 +1,4 @@
 // vim: set ts=3 sw=3 et :
-// -------------------------------------------------------------
-// This file contains proprietary and confidential information.
-//
-//           (c) Copyright Riverlane Limited 2026
-//               All rights reserved.
-//
-// Release information: Internal-development
-//
-// -------------------------------------------------------------
 
 // Translation layer btwn upstream's {64b data, FAW boolean indicators}, and downstream's GT* TX Transceiver API
 //   Assumptions: GT* TX Interface configured with TX_DATA_WIDTH = 64, TX_INT_DATAWIDTH = 1.

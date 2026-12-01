@@ -1,15 +1,5 @@
 // vim: set ts=3 sw=3 et :
-// -------------------------------------------------------------
-// This file contains proprietary and confidential information.
-//
-//           (c) Copyright Riverlane Limited 2026
-//               All rights reserved.
-//
-// Release information: Internal-development
-//
-// -------------------------------------------------------------
 
-//TODO: wrap this under qeciphy_serdes
 module qeciphy_64b66b_tx #(
    localparam DAT_W   = 64,
    localparam TXSEQ_W = 7,
