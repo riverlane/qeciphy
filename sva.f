@@ -22,3 +22,7 @@ sva/checkers/qeciphy_tx_channelencoder_checker.sv
 sva/binds/qeciphy_tx_channelencoder_bind.sv
 sva/checkers/riv_counter_checker.sv
 sva/binds/riv_counter_bind.sv
+sva/checkers/qeciphy_rx_descrambler_64b66b_checker.sv
+sva/binds/qeciphy_rx_descrambler_64b66b_bind.sv
+sva/checkers/qeciphy_rx_block_ctrl_64b66b_checker.sv
+sva/binds/qeciphy_rx_block_ctrl_64b66b_bind.sv
