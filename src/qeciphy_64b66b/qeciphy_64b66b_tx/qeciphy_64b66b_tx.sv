@@ -1,7 +1,7 @@
 // vim: set ts=3 sw=3 et :
 
 module qeciphy_64b66b_tx #(
-   localparam DAT_W   = 64,
+   parameter  DAT_W   = 64,
    localparam TXSEQ_W = 7,
    localparam TXHDR_W = 3
 ) (
@@ -11,7 +11,7 @@ module qeciphy_64b66b_tx #(
    // t/f Upstream (TX Channel Encoder)
    input logic [DAT_W-1:0] tx_tdata_i,
    input logic tx_isfaw_i, //TODO: TX Channel Encoder doesn't output this
-   output logic tx_tready_o,
+   output logic tx_tready_o, // bkpres to upstream TX Channel Encoder
    // t/f Downstream (GT Wrapper)
    output logic [TXSEQ_W-1:0] tx_seq_o,
    output logic [TXHDR_W-1:0] tx_hdr_o,
