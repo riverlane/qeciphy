@@ -14,3 +14,4 @@
 `include "qeciphy_tx_packet_gen_bind.sv"
 `include "qeciphy_tx_channelencoder_bind.sv"
 `include "riv_counter_bind.sv"
+`include "tx_scrambler_64b66b_bind.sv"
