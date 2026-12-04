@@ -29,6 +29,12 @@ module qeciphy_serdes #(
     input  logic gt_rst_n_i,      // GT reset (active-low)
     output logic gt_power_good_o, // GT power good status
 
+    // Signals to and from QPLL in GTE4_COMMON
+    input logic qpll0lock_i,
+    output logic qpll0reset_o,
+    input logic qpll0clk_i,
+    input logic qpll0refclk_i,
+
     // TX Interface
     output logic        tx_clk_o,             // TX clock output (GT generated)
     input  logic        tx_datapath_rst_n_i,  // TX datapath reset (active-low)
@@ -47,7 +53,12 @@ module qeciphy_serdes #(
     input  logic gt_rx_p_i,  // GT RX differential positive
     input  logic gt_rx_n_i,  // GT RX differential negative
     output logic gt_tx_p_o,  // GT TX differential positive
-    output logic gt_tx_n_o   // GT TX differential negative
+    output logic gt_tx_n_o,   // GT TX differential negative
+
+    // Debug Signals
+    output logic rxcommadet_o,
+    output logic cdr_stable_o,
+    output logic rx_byte_aligned_o
 );
 
    // RX Path Signals
@@ -104,6 +115,12 @@ module qeciphy_serdes #(
        .gt_rst_n_i     (gt_rst_n_i),      // GT reset input
        .gt_power_good_o(gt_power_good_o), // GT power status output
 
+        // GYTE4 Common Input
+       .qpll0lock_i       (qpll0lock_i),
+       .qpll0reset_o      (qpll0reset_o),
+       .qpll0clk_i        (qpll0clk_i),
+       .qpll0refclk_i     (qpll0refclk_i),
+
        // TX Interface
        .tx_clk_o          (tx_clk_o),          // TX 1x clock output
        .tx_clk_2x_o       (tx_clk_2x),         // TX 2x clock output
@@ -122,7 +139,10 @@ module qeciphy_serdes #(
        .gt_rx_p_i(gt_rx_p_i),  // GT RX differential positive
        .gt_rx_n_i(gt_rx_n_i),  // GT RX differential negative
        .gt_tx_p_o(gt_tx_p_o),  // GT TX differential positive
-       .gt_tx_n_o(gt_tx_n_o)   // GT TX differential negative
+       .gt_tx_n_o(gt_tx_n_o),  // GT TX differential negative
+
+       .rxcommadet_o      (rxcommadet_o),
+       .cdr_stable_o      (cdr_stable_o)
    );
 
 endmodule

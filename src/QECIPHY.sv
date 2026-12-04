@@ -54,10 +54,11 @@ module QECIPHY (
     // =========================================================================
     // Status and Control Interface
     // =========================================================================
-    output logic [3:0] STATUS,      // Link status code
-    output logic [3:0] ECODE,       // Error code
-    output logic       LINK_READY,  // Link ready for user data transfer
-    output logic       FAULT_FATAL, // Fatal error detected
+    output logic [3:0]  STATUS,      // Link status code
+    output logic [3:0]  ECODE,       // Error code
+    output logic        LINK_READY,  // Link ready for user data transfer
+    output logic        FAULT_FATAL, // Fatal error detected
+    output logic [13:0] FSM_STATUS,
 
     // =========================================================================
     // GT Differential Signals
@@ -65,7 +66,26 @@ module QECIPHY (
     input  logic GT_RX_P,  // GT RX differential positive
     input  logic GT_RX_N,  // GT RX differential negative
     output logic GT_TX_P,  // GT TX differential positive
-    output logic GT_TX_N   // GT TX differential negative
+    output logic GT_TX_N,   // GT TX differential negative
+
+    // =========================================================================
+    // GTYE Common Clock Signals
+    // =========================================================================
+    input logic qpll0lock_i,
+    output logic qpll0reset_o,
+    input logic qpll0clk_i,
+    input logic qpll0refclk_i,
+
+    // =========================================================================
+    // Debug Signals
+    // =========================================================================
+    output logic gt_power_good_aclk_o, // GT power good status
+    output logic gt_tx_rst_done_aclk_o,
+    output logic gt_rx_rst_done_aclk_o,
+    output logic cdr_stable_aclk_o,
+    output logic rxbyteisaligned_aclk_o,
+    output logic rxcommadet_aclk_o,
+    output logic [7:0] reset_state_fsm_o
 );
 
    // =========================================================================
@@ -94,6 +114,7 @@ module QECIPHY (
    logic [63:0] gt_tx_tdata;  // TX data from channel encoder
    logic        gt_tx_tdata_isfaw;  // TX data is FAW indicator from channel encoder
    logic        rx_clk;  // RX clock
+   logic        rx_clk_2x;  // 2x RX from GTY
    logic        rx_fifo_ren;  // RX FIFO read enable
    logic        rx_fifo_empty;  // RX FIFO empty flag
    logic        rx_ch_dec_tvalid;  // RX channel decoder AXIS tvalid
@@ -107,6 +128,14 @@ module QECIPHY (
    // 2. tclk -> TX clock domain
    // 3. rclk -> RX clock domain
    // 4. aclk -> AXI clock domain
+   logic        rx_commadet_rclk;
+   logic        rx_commadet_aclk;
+
+   logic        cdr_stable_fclk;
+   logic        cdr_stable_aclk;
+
+   logic        rx_byte_aligned_rclk;
+   logic        rx_byte_aligned_aclk;
 
    logic        gt_power_good_fclk;
    logic        gt_power_good_aclk;
@@ -160,6 +189,7 @@ module QECIPHY (
        .link_ready_o         (LINK_READY),                // Link operational
        .fault_fatal_o        (FAULT_FATAL),               // Fatal fault output
        .status_o             (STATUS),                    // Link status
+       .fsm_state_o          (FSM_STATUS),                // For DEBUG
        .tx_link_enable_o     (tx_link_enable_aclk),       // TX link enable to qeciphy_tx_channelencoder
        .tx_data_enable_o     (tx_data_enable_aclk),       // TX data enable to qeciphy_tx_channelencoder
        .rx_enable_o          (rx_enable_aclk)             // RX enable to qeciphy_rx_channeldecoder
@@ -286,6 +316,12 @@ module QECIPHY (
        .gt_rst_n_i     (gt_rst_n),           // GT reset input from qeciphy_resetcontroller
        .gt_power_good_o(gt_power_good_fclk), // GT power status to qeciphy_resetcontroller
 
+       // GYTE4 Common Input
+       .qpll0lock_i       (qpll0lock_i),
+       .qpll0reset_o      (qpll0reset_o),
+       .qpll0clk_i        (qpll0clk_i),
+       .qpll0refclk_i     (qpll0refclk_i),
+
        // TX Interface
        .tx_clk_o           (tx_clk),              // TX clock output
        .tx_datapath_rst_n_i(tx_datapath_rst_n),   // TX datapath reset input from qeciphy_resetcontroller
@@ -304,7 +340,11 @@ module QECIPHY (
        .gt_rx_p_i(GT_RX_P),  // GT RX differential positive
        .gt_rx_n_i(GT_RX_N),  // GT RX differential negative
        .gt_tx_p_o(GT_TX_P),  // GT TX differential positive
-       .gt_tx_n_o(GT_TX_N)   // GT TX differential negative
+       .gt_tx_n_o(GT_TX_N),  // GT TX differential negative
+
+       .rxcommadet_o      (rx_commadet_rclk),
+       .cdr_stable_o      (cdr_stable_fclk),
+       .rx_byte_aligned_o (rx_byte_aligned_rclk)
    );
 
    // =========================================================================
@@ -322,6 +362,8 @@ module QECIPHY (
        .rx_fifo_overflow_rclk_i   (rx_fifo_overflow_rclk),
        .rx_datapath_aligned_rclk_i(rx_datapath_aligned_rclk),
        .rx_enable_rclk_o          (rx_enable_rclk),
+       .rx_commadet_i             (rx_commadet_rclk),
+       .rx_byte_aligned_rclk_i  (rx_byte_aligned_rclk),
 
        // TX Clock Domain Interface
        .tx_clk_i             (tx_clk),               // TX clock
@@ -336,6 +378,7 @@ module QECIPHY (
        .f_clk_i             (FCLK),               // Fabric clock
        .f_rst_n_i           (f_rst_n),            // Fabric reset (ARSTn synchronized to FCLK)
        .gt_power_good_fclk_i(gt_power_good_fclk),
+       .cdr_stable_i        (cdr_stable_fclk),
 
        // AXI Clock Domain Interface
        .axis_clk_i                (ACLK),                     // AXI clock
@@ -351,8 +394,15 @@ module QECIPHY (
        .rx_rdy_aclk_o             (rx_rdy_aclk),
        .remote_rx_rdy_aclk_o      (remote_rx_rdy_aclk),
        .rx_fifo_overflow_aclk_o   (rx_fifo_overflow_aclk),
-       .rx_datapath_aligned_aclk_o(rx_datapath_aligned_aclk)
+       .rx_datapath_aligned_aclk_o(rx_datapath_aligned_aclk),
+       .rx_commadet_aclk_o        (rx_commadet_aclk),
+       .cdr_stable_aclk_o         (cdr_stable_aclk),
+       .rx_byte_aligned_aclk_o    (rx_byte_aligned_aclk)
    );
+
+   assign gt_power_good_aclk_o = gt_power_good_aclk;
+   assign gt_tx_rst_done_aclk_o = gt_tx_reset_done_aclk;
+   assign gt_rx_rst_done_aclk_o = gt_rx_reset_done_aclk;
 
    // =========================================================================
    // Multi-Domain Reset Controller
@@ -382,7 +432,9 @@ module QECIPHY (
        // Fabric Clock Domain Reset Generation
        .f_clk_i   (FCLK),     // Fabric clock
        .f_rst_n_o (f_rst_n),  // Fabric domain reset (ARSTn synchronized to FCLK)
-       .gt_rst_n_o(gt_rst_n)  // GT reset output
+       .gt_rst_n_o(gt_rst_n), // GT reset output
+
+       .reset_state_fsm_o(reset_state_fsm_o)
    );
 
 endmodule  // QECIPHY

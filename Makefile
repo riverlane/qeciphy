@@ -83,6 +83,7 @@ GEN_XCI_TCL_gtx_mmcm := vendors/xilinx/qeciphy_clk_mmcm.tcl
 GEN_XCI_TCL_gty := vendors/xilinx/qeciphy_gty_transceiver.tcl
 XSIM_TCL := scripts/vivado_sim.tcl
 VIVADO_SYNTH_TCL := scripts/vivado_synth.tcl
+VIVADO_IMPL_TCL := scripts/vivado_impl.tcl
 VIVADO_SIM_EXPORT_TCL := scripts/vivado_sim_export.tcl
 FORMAL_TCL := scripts/vcf_default.tcl
 QUARTUS_PROJ_TCL := scripts/quartus_proj.tcl
@@ -299,6 +300,16 @@ synth:
 	else \
 		echo "ERROR: Unsupported vendor '$(VENDOR)' for profile $(OPT_PROFILE)"; exit 1; \
 	fi
+
+impl:
+	@$(MAKE) check_profile
+	@echo "INFO: Running synthesis for profile $(OPT_PROFILE)"
+	@if [ "$(VENDOR)" = "xilinx" ]; then \
+		$(MAKE) vivado_impl; \
+	else \
+		echo "ERROR: Unsupported vendor '$(VENDOR)' for profile $(OPT_PROFILE)"; exit 1; \
+	fi
+
 
 clean:
 	@echo "INFO: Cleaning build artifacts"
@@ -544,6 +555,12 @@ vivado_synth:
 	@$(MAKE) check_vivado
 	@mkdir -p $(RUN_DIR)
 	@vivado -mode $(OPT_MODE) -source $(VIVADO_SYNTH_TCL) -tclargs $(SYN_TOP) $(CONSTRAINTS) $(PART) "$(BOARD)" '$(HOOKS)' $(SYN_FILES) -- $(GENIP_FILES)
+
+vivado_impl:
+	@$(MAKE) check_vivado
+	@mkdir -p $(RUN_DIR)
+	@vivado -mode $(OPT_MODE) -source $(VIVADO_IMPL_TCL) -tclargs $(SYN_TOP) $(CONSTRAINTS) $(PART) "$(BOARD)" '$(HOOKS)' $(SYN_FILES) -- $(GENIP_FILES)
+
 
 quartus_synth:
 	@$(MAKE) check_quartus_sh

@@ -17,6 +17,12 @@ module qeciphy_gt_wrapper #(
     input  logic [ 3:0] tx_tdata_charisk_i,
     output logic        gt_tx_rst_done_o,
 
+    // Signals to and from QPLL in GTE4_COMMON
+    input logic qpll0lock_i,
+    output logic qpll0reset_o,
+    input logic qpll0clk_i,
+    input logic qpll0refclk_i,
+
     output logic        rx_clk_o,
     output logic        rx_clk_2x_o,
     output logic [31:0] rx_tdata_o,
@@ -27,7 +33,11 @@ module qeciphy_gt_wrapper #(
     input  logic gt_rx_p_i,
     input  logic gt_rx_n_i,
     output logic gt_tx_p_o,
-    output logic gt_tx_n_o
+    output logic gt_tx_n_o,
+
+    // Debug Signals
+    output logic rxcommadet_o,
+    output logic cdr_stable_o
 );
 
    // -------------------------------------------------------------
@@ -66,6 +76,10 @@ module qeciphy_gt_wrapper #(
              .gt_rx_n_i         (gt_rx_n_i),
              .gt_tx_p_o         (gt_tx_p_o),
              .gt_tx_n_o         (gt_tx_n_o),
+             .qpll0lock_i       (qpll0lock_i),
+             .qpll0reset_o      (qpll0reset_o),
+             .qpll0clk_i        (qpll0clk_i),
+             .qpll0refclk_i     (qpll0refclk_i),
              .f_clk_i           (f_clk_i),
              .gt_rst_n_i        (gt_rst_n_i),
              .gt_power_good_o   (gt_power_good_o),
@@ -78,7 +92,9 @@ module qeciphy_gt_wrapper #(
              .rx_clk_2x_o       (rx_clk_2x_o),
              .rx_tdata_o        (rx_tdata_o),
              .gt_rx_rst_done_o  (gt_rx_rst_done_o),
-             .rx_byte_aligned_o (rx_byte_aligned_o)
+             .rx_byte_aligned_o (rx_byte_aligned_o),
+             .rxcommadet_o      (rxcommadet_o),
+             .cdr_stable_o      (cdr_stable_o)
          );
       end else begin : gen_unsupported
          // synthesis translate_off

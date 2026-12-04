@@ -57,7 +57,12 @@ module qeciphy_resetcontroller (
     // =========================================================================
     input  logic f_clk_i,    // Free-running clock
     output logic f_rst_n_o,  // async_rst_n_i reflected in free running domain
-    output logic gt_rst_n_o  // GT transceiver reset
+    output logic gt_rst_n_o,  // GT transceiver reset
+
+    // =========================================================================
+    // Debug Information
+    // =========================================================================
+    output logic [7:0] reset_state_fsm_o
 );
 
    // =========================================================================
@@ -82,6 +87,7 @@ module qeciphy_resetcontroller (
 
    // State machine control
    fsm_t state, state_nxt;  // Current and next state registers
+   assign reset_state_fsm_o = state;
 
    // State decoders
    logic        in_gt_delay_state;
