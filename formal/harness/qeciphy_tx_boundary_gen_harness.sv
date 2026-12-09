@@ -46,6 +46,7 @@ module qeciphy_tx_boundary_gen_harness;
    // If FV chooses to transmit 64b66b frame, within the transmission period it must stall
    // at precisely the two cycles specified below. If FV choose to transmit 8b10 frame,
    // stalls must not occur throughout the transmission period.
+   // NB: this also constrains stall to be a single-cycle pulse
    property p_stall_control;
       @(posedge clk_i) disable iff (!rst_n_i)
          stall_i == ( is_frame66 && (fcnt==GEARBOX_PAUSE_1 || (fcnt==GEARBOX_PAUSE_2)) );

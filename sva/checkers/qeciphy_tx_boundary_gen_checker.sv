@@ -48,6 +48,15 @@ module qeciphy_tx_boundary_gen_checker (
    endproperty;
    ast_p_crc_faw_mex: assert property (p_crc_faw_mex);
 
+   // - Given stall on arbitrary cycle t, no FAW/CRC boundaries can be issued on this cycle.
+   // - This is worthwhile to be checked, as downstream units do not have buffers to hold
+   //   an issued FAW/CRC whilst the downstream-endpoint GT* TX Transceiver is stalled
+   property p_crcfaw_stall_mex;
+      @(posedge clk_i) disable iff (!rst_n_i)
+         stall_i |-> !(faw_boundary_o || crc_boundary_o);
+   endproperty;
+   ast_p_crcfaw_stall_mex: assert property (p_crcfaw_stall_mex);
+
    // ------------------ CRC Boundary ------------------ //
 
    // After a FAW boundary, a CRC boundary must be guaranteed after
