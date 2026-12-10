@@ -26,3 +26,5 @@ sva/checkers/qeciphy_rx_descrambler_64b66b_checker.sv
 sva/binds/qeciphy_rx_descrambler_64b66b_bind.sv
 sva/checkers/qeciphy_rx_block_ctrl_64b66b_checker.sv
 sva/binds/qeciphy_rx_block_ctrl_64b66b_bind.sv
+sva/checkers/qeciphy_rx_block_lock_64b66b_checker.sv
+sva/binds/qeciphy_rx_block_lock_64b66b_bind.sv
