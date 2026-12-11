@@ -7,6 +7,8 @@ bind qeciphy_crc_compute qeciphy_crc_compute_checker i_qeciphy_crc_compute_bind 
     .rst_n_i(rst_n_i),
     .faw_boundary_i(faw_boundary_i),
     .crc_boundary_i(crc_boundary_i),
+    .stall_i(stall_i),
+    .stall_qb(stall_qb),
     .tdata_i(tdata_i),
 
     .crc01_rst_n(crc01_rst_n),
