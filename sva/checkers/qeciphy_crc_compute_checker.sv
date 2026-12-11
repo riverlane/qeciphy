@@ -10,7 +10,7 @@ module qeciphy_crc_compute_checker (
     input logic        faw_boundary_i,
     input logic        crc_boundary_i,
     input logic        stall_i,
-    input logic        stall_i_qb, //NB: internal DUT signal
+    input logic        stall_qb, //NB: internal DUT signal
     input logic [63:0] tdata_i,
 
     input logic crc01_rst_n,
@@ -125,8 +125,8 @@ module qeciphy_crc_compute_checker (
    property p_correct_enable_timing_around_crc_boundary;
       @(posedge clk_i) disable iff (!rst_n_i) crc_boundary_i |-> ($onehot(crc_en_ohv) && crc_en_ohv[CRCVW_OHV_IDX]) &&
          $past( ($onehot(crc_en_ohv) && crc_en_ohv[CRC45_OHV_IDX]), 1 ) &&
-         $past( ($onehot(crc_en_ohv) && crc_en_ohv[CRC45_OHV_IDX]), 2 ) &&
-         !( $past(stall_i_qb, 3) ) ? // check for stall
+         $past( ($onehot(crc_en_ohv) && crc_en_ohv[CRC45_OHV_IDX]), 2 ) && (
+         !( $past(stall_qb, 3) ) ? // check for stall
             // 64b66b frame, stalled
             ( !|$past(crc_en_ohv, 3) && // none of the crcxx engines must be enabled
                $past( ($onehot(crc_en_ohv) && crc_en_ohv[CRC23_OHV_IDX]), 4 ) &&
@@ -139,7 +139,8 @@ module qeciphy_crc_compute_checker (
               $past( ($onehot(crc_en_ohv) && crc_en_ohv[CRC23_OHV_IDX]), 4 ) &&
               $past( ($onehot(crc_en_ohv) && crc_en_ohv[CRC01_OHV_IDX]), 5 ) &&
               $past( ($onehot(crc_en_ohv) && crc_en_ohv[CRC01_OHV_IDX]), 6 )
-            );
+            )
+         );
    endproperty
    ast_p_correct_enable_timing_around_crc_boundary: assert property (p_correct_enable_timing_around_crc_boundary);
 
@@ -157,8 +158,8 @@ module qeciphy_crc_compute_checker (
    property p_correct_reset_timing_around_crc_boundary;
       @(posedge clk_i) disable iff (!rst_n_i) crc_boundary_i |-> ($onehot(crc_rst_ohv) && crc_rst_ohv[CRC23_OHV_IDX]) &&
          !$past( |(crc_rst_ohv), 1 ) && // none of the rst_n signals should be active (ie. low)
-         $past( ($onehot(crc_rst_ohv) && crc_rst_ohv[CRC01_OHV_IDX]), 2 ) &&
-         !( $past(stall_i_qb, 3) ) ? // check for stall
+         $past( ($onehot(crc_rst_ohv) && crc_rst_ohv[CRC01_OHV_IDX]), 2 ) && (
+         !( $past(stall_qb, 3) ) ? // check for stall
             // 64b66b frame, stalled
             ( !$past( |(crc_rst_ohv), 3 ) &&
               !$past( |(crc_rst_ohv), 4 ) &&
@@ -172,7 +173,8 @@ module qeciphy_crc_compute_checker (
               !$past( |(crc_rst_ohv), 4 ) &&
                $past( crc_rst_ohv[CRC45_OHV_IDX] && crc_rst_ohv[CRCVW_OHV_IDX], 5 ) &&
               !$past( |(crc_rst_ohv), 6 )
-            );
+            )
+         );
    endproperty
    ast_p_correct_reset_timing_around_crc_boundary : assert property (p_correct_reset_timing_around_crc_boundary);
 

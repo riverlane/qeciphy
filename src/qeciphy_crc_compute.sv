@@ -15,11 +15,14 @@
 // - One CRC8-SMBUS calculator (crcvw) for validation packets
 // - Pipelined enable system for staggered operation
 // - Individual reset control for each CRC calculator
+// - Logic to handle stalls from downstream sync gearbox, which are issued iff utilising 64b66b frame structure
 //
 // Operation:
 // - Boundary detection triggers pipeline restart
 // - Enable pipeline creates staggered enable signals for CRC calculators
 // - Reset pipeline provides individual reset timing for each calculator
+// - Stalls from downstream sync gearbox only affect CRC23 (this is due to
+//   66-cycle periodic frame structure for 64b66b encoding; ie. stalls are not arbitrarily issued)
 //
 // Timing:
 // - See detailed waveform diagram below for timing relationships
@@ -147,17 +150,17 @@ module qeciphy_crc_compute (
    // -------- CRC ENABLE -------- //
 
    // Stall logic for CRC23
-   logic stall_i_qb;
+   logic stall_qb;
    always_ff @(posedge clk_i) begin
       // - only stall_i needs to be reset downstream
       // - we only require that by the time crc23_en is computed,
       //   it has sampled stall_i's reset value. Simple follower-flop will suffice
-      stall_i_qb <= ~stall_i;
+      stall_qb <= ~stall_i;
    end
 
    // CRC Enable, generation
    assign crc01_en = enable_pipe[CRC01_ENABLE_BIT] && ~boundary_detected;
-   assign crc23_en = enable_pipe[CRC23_ENABLE_BIT] && ~boundary_detected && stall_i_qb;
+   assign crc23_en = enable_pipe[CRC23_ENABLE_BIT] && ~boundary_detected && stall_qb;
    assign crc45_en = enable_pipe[CRC45_ENABLE_BIT] && ~boundary_detected;
    assign crcvw_en = crc_boundary_i;
 
