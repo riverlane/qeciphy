@@ -7,6 +7,7 @@ bind qeciphy_tx_packet_gen qeciphy_tx_packet_gen_checker i_qeciphy_tx_packet_gen
     .rst_n_i             (rst_n_i),
     .faw_boundary_i      (faw_boundary_i),
     .crc_boundary_i      (crc_boundary_i),
+    .stall_i             (stall_i),
     .s_axis_tdata_i      (s_axis_tdata_i),
     .s_axis_tvalid_i     (s_axis_tvalid_i),
     .s_axis_tready_o     (s_axis_tready_o),

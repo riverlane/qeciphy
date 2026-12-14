@@ -1,3 +1,5 @@
+// vim: set ts=3 sw=3 et :
+
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Riverlane Ltd.
 // Original authors: Aniket Datta
@@ -8,6 +10,7 @@ module qeciphy_tx_packet_gen_harness;
    logic        rst_n_i;
    logic        faw_boundary_i;
    logic        crc_boundary_i;
+   logic        stall_i;
    logic [63:0] s_axis_tdata_i;
    logic        s_axis_tvalid_i;
    logic        s_axis_tready_o;
@@ -20,27 +23,45 @@ module qeciphy_tx_packet_gen_harness;
 
    qeciphy_tx_packet_gen dut (.*);
 
-   // Input Assumptions
+   // -------------------------- HELPERS -------------------------- //
+   logic faw_boundary_seen_t;
+   always_ff @(posedge clk_i) begin
+      if (!rst_n_i) faw_boundary_seen_t <= 1'b0;
+      else if (faw_boundary_i) faw_boundary_seen_t <= 1'b1;
+   end
+
+   // this sequence describes a sub-frame of [6 DATA-words + 1 CRC-word], with
+   // no stalls occuring throughout the sub-frame
+   sequence s_data_crc_subframe_nostall;
+      (!stall_i && !faw_boundary_i && !crc_boundary_i) [*6] ##1
+         (!faw_boundary_i && crc_boundary_i);
+   endsequence;
+
+   // this sequence describes a sub-frame of [DW0, DW1, DW2, STALL, DW3, DW4, DW5, CRC]
+   // NB: this is the s_data_crc_subframe_nostall sequence previously defined, but with a single
+   // stall occuring after DW2.
+   sequence s_data_crc_subframe_stall;
+      (!stall_i && !faw_boundary_i && !crc_boundary_i) [*3] ##1
+      (stall_i && !faw_boundary_i && !crc_boundary_i)       ##1
+      (!stall_i && !faw_boundary_i && !crc_boundary_i) [*3] ##1
+      (!faw_boundary_i && crc_boundary_i);
+   endsequence;
+
+   // -------------------------- ASSUMPTIONS -------------------------- //
 
    // tx_off_i, tx_idle_i, tx_active_i are one-hot
    property p_off_idle_active_onehot;
-      @(posedge clk_i) disable iff (!rst_n_i) (tx_off_i + tx_idle_i + tx_active_i) == 1;
+      @(posedge clk_i) disable iff (!rst_n_i)
+         $onehot({tx_off_i, tx_idle_i, tx_active_i});
    endproperty
-
    p_off_idle_active_onehot_A :
    assume property (p_off_idle_active_onehot);
 
    // tx_off_i, tx_idle_i, tx_active_i remain stable between faw boundaries
    property p_off_idle_active_stable_between_faw_boundaries;
-      @(posedge clk_i) disable iff (!rst_n_i) !faw_boundary_i |-> $stable(
-          tx_off_i
-      ) && $stable(
-          tx_idle_i
-      ) && $stable(
-          tx_active_i
-      );
+      @(posedge clk_i) disable iff (!rst_n_i)
+         !faw_boundary_i |-> $stable({tx_off_i, tx_idle_i, tx_active_i});
    endproperty
-
    p_off_idle_active_stable_between_faw_boundaries_A :
    assume property (p_off_idle_active_stable_between_faw_boundaries);
 
@@ -48,41 +69,44 @@ module qeciphy_tx_packet_gen_harness;
    property p_tvalid_asserted_until_ready;
       @(posedge clk_i) disable iff (!rst_n_i) s_axis_tvalid_i |-> s_axis_tvalid_i until s_axis_tready_o;
    endproperty
-
    p_tvalid_asserted_until_ready_A :
    assume property (p_tvalid_asserted_until_ready);
 
-   // CRC boundary occurs after every 6 data packets
-   sequence s_realistic_crc_boundary; (!faw_boundary_i && !crc_boundary_i) [* 6] ##1
-    (!faw_boundary_i && crc_boundary_i); endsequence
+   // Given that TX Boundary Gen feeds frames to TX Packet Gen, the asserts
+   // for TX Boundary Gen that guarantee frame integrity are exactly
+   // the assumes for TX Packet Gen.
+   // TODO: TX Boundary Gen asserts are simply copied over (and swapped to assumes, with
+   //       I/O polarity changed. Should come up with a better way of doing this
 
-   // FAW boundary occurs every 64 packets
-   sequence s_realistic_faw_crc_boundary; (faw_boundary_i && !crc_boundary_i) [* 1] ##1 s_realistic_crc_boundary [* 9] ##1
-    (faw_boundary_i && !crc_boundary_i) [* 1]; endsequence
+   // this sequence describes an 8b10b frame, which has a period of 64 clock cycles
+   sequence s_8b10b_frame;
+      (faw_boundary_i && !crc_boundary_i)[*1] ##1
+      s_data_crc_subframe_nostall[*9]        ##1
+      (faw_boundary_i && !crc_boundary_i)[*1];
+   endsequence;
 
-   property p_realistic_faw_crc_boundary_sequence;
-      @(posedge clk_i) disable iff (!rst_n_i) faw_boundary_i |-> s_realistic_faw_crc_boundary;
-   endproperty
+   // this sequence describes a 64b66b frame, which has a period of 66 clock cycles
+   sequence s_64b66b_frame;
+      (faw_boundary_i && !crc_boundary_i)[*1]         ##1
+      s_data_crc_subframe_nostall[*4]                 ##1
+      s_data_crc_subframe_stall[*1]                   ##1
+      s_data_crc_subframe_nostall[*4]                 ##1
+      (stall_i && !faw_boundary_i && !crc_boundary_i) ##1
+      (!stall_i && faw_boundary_i && !crc_boundary_i);
+   endsequence;
 
-   p_realistic_faw_crc_boundary_sequence_A :
-   assume property (p_realistic_faw_crc_boundary_sequence);
-
-   // Track if FAW boundary has been seen
-   logic faw_boundary_seen_t;
-
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         faw_boundary_seen_t <= 1'b0;
-      end else if (faw_boundary_i) begin
-         faw_boundary_seen_t <= 1'b1;
-      end
-   end
+   // TX Boundary Gen must either output a frame compliant to 8b10b encoding, or
+   // 64b66b encoding.
+   property p_frame_integrity;
+      @(posedge clk_i) disable iff (!rst_n_i)
+         faw_boundary_i |-> (s_8b10b_frame or s_64b66b_frame);
+   endproperty;
+   asm_p_frame_integrity: assume property (p_frame_integrity);
 
    // No CRC boundary should occur before the first FAW boundary
    property p_no_crc_boundary_until_first_faw_boundary;
       @(posedge clk_i) disable iff (!rst_n_i) !faw_boundary_seen_t |-> !crc_boundary_i;
    endproperty
-
    p_no_crc_boundary_until_first_faw_boundary_A :
    assume property (p_no_crc_boundary_until_first_faw_boundary);
 
