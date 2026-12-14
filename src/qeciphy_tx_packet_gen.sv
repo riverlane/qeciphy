@@ -36,10 +36,10 @@ module qeciphy_tx_packet_gen (
     input  logic        rst_n_i,              // Active-low reset
     input  logic        faw_boundary_i,       // FAW boundary
     input  logic        crc_boundary_i,       // CRC boundary
-    input  logic        stall_i,              // stall from downstream sync gearbox. active iff utilising 64b66b encoding
     input  logic [63:0] s_axis_tdata_i,       // Input user data stream
     input  logic        s_axis_tvalid_i,      // Input data valid signal
     output logic        s_axis_tready_o,      // Ready to accept input data
+    input  logic        stall_i,              // stall from downstream sync gearbox. active iff utilising 64b66b encoding
     output logic [63:0] m_axis_tdata_o,       // Output data stream
     output logic        m_axis_tdata_isfaw_o, // Output indicates if m_axis_tdata is FAW
     input  logic        tx_off_i,             // Transmission off (forces idle words); NB: this aliases to (!tx_active_i && !tx_idle_i)
