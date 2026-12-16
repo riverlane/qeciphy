@@ -1,3 +1,5 @@
+// vim: set ts=3 sw=3 et :
+
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2025 Riverlane Ltd.
 // Original authors: Aniket Datta
@@ -13,11 +15,14 @@
 // - One CRC8-SMBUS calculator (crcvw) for validation packets
 // - Pipelined enable system for staggered operation
 // - Individual reset control for each CRC calculator
+// - Logic to handle stalls from downstream sync gearbox, which are issued iff utilising 64b66b frame structure
 //
 // Operation:
 // - Boundary detection triggers pipeline restart
 // - Enable pipeline creates staggered enable signals for CRC calculators
 // - Reset pipeline provides individual reset timing for each calculator
+// - Stalls from downstream sync gearbox only affect CRC23 (this is due to
+//   66-cycle periodic frame structure for 64b66b encoding; ie. stalls are not arbitrarily issued)
 //
 // Timing:
 // - See detailed waveform diagram below for timing relationships
@@ -28,6 +33,7 @@ module qeciphy_crc_compute (
     input  logic        rst_n_i,
     input  logic        faw_boundary_i,
     input  logic        crc_boundary_i,
+    input  logic        stall_i,
     input  logic [63:0] tdata_i,
     output logic [15:0] crc01_o,
     output logic [15:0] crc23_o,
@@ -137,25 +143,42 @@ module qeciphy_crc_compute (
    logic [15:0] crc45_calc;
    logic [ 7:0] crcvw_calc;
 
-   logic        boundary_detected;  // Combined boundary detection
-
-
+   // combined boundary detection
+   logic boundary_detected;
    assign boundary_detected = faw_boundary_i || crc_boundary_i;
 
-   // CRC enable generation
+   // -------- CRC ENABLE -------- //
+
+   // Stall logic for CRC23
+   logic stall_qb;
+   always_ff @(posedge clk_i) begin
+      // - only stall_i needs to be reset downstream
+      // - we only require that by the time crc23_en is computed,
+      //   it has sampled stall_i's reset value. Simple follower-flop will suffice
+      stall_qb <= ~stall_i;
+   end
+
+   // CRC Enable, generation
    assign crc01_en = enable_pipe[CRC01_ENABLE_BIT] && ~boundary_detected;
-   assign crc23_en = enable_pipe[CRC23_ENABLE_BIT] && ~boundary_detected;
+   assign crc23_en = enable_pipe[CRC23_ENABLE_BIT] && ~boundary_detected && stall_qb;
    assign crc45_en = enable_pipe[CRC45_ENABLE_BIT] && ~boundary_detected;
    assign crcvw_en = crc_boundary_i;
 
-   // Enable pipeline
-   assign enable_pipe_nxt = boundary_detected ? 6'h3 : (enable_pipe << 1);
+   // CRC Enable, pipeline
+   always_comb begin
+      unique casez ({boundary_detected, stall_i})
+         2'b1? : enable_pipe_nxt = 6'h3;
+         2'b?1 : enable_pipe_nxt = enable_pipe;
+         default: enable_pipe_nxt = (enable_pipe << 1);
+      endcase
+   end
 
    always_ff @(posedge clk_i) begin
       if (!rst_n_i) enable_pipe <= '0;
-      else enable_pipe <= enable_pipe_nxt;
+      else          enable_pipe <= enable_pipe_nxt;
    end
 
+   // -------- CRC RESET -------- //
    // Reset signal generation
    assign crc01_rst_n  = ~rst_pipe[CRC01_RESET_BIT] && rst_n_i;
    assign crc23_rst_n  = ~rst_pipe[CRC23_RESET_BIT] && rst_n_i;
@@ -163,14 +186,17 @@ module qeciphy_crc_compute (
    assign crcvw_rst_n  = ~rst_pipe[CRCVW_RESET_BIT] && rst_n_i;
 
    // Reset pipeline
-   assign rst_pipe_nxt = boundary_detected ? 7'b0000001 : (rst_pipe << 1);
+   always_comb begin
+      unique casez ({boundary_detected, stall_i})
+         2'b1? : rst_pipe_nxt = 7'b0000001;
+         2'b?1 : rst_pipe_nxt = rst_pipe;
+         default: rst_pipe_nxt = (rst_pipe << 1);
+      endcase
+   end
 
    always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         rst_pipe <= '0;
-      end else begin
-         rst_pipe <= rst_pipe_nxt;
-      end
+      if (!rst_n_i) rst_pipe <= '0;
+      else          rst_pipe <= rst_pipe_nxt;
    end
 
    // Output assignments
@@ -184,19 +210,13 @@ module qeciphy_crc_compute (
    // CRC16 result registers: capture calculated values when valid
    // Initialize to 0xFFFF (CRC16-IBM3740 seed value)
    always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         crc01_reg <= 16'hFFFF;
-      end else if (crc01_valid) begin
-         crc01_reg <= crc01_calc;
-      end
+      if (!rst_n_i) crc01_reg <= 16'hFFFF;
+      else if (crc01_valid) crc01_reg <= crc01_calc;
    end
 
    always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         crc23_reg <= 16'hFFFF;
-      end else if (crc23_valid) begin
-         crc23_reg <= crc23_calc;
-      end
+      if (!rst_n_i) crc23_reg <= 16'hFFFF;
+      else if (crc23_valid) crc23_reg <= crc23_calc;
    end
 
    // CRC Calculator Instantiations
