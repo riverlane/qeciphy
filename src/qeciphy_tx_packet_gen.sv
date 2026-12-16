@@ -206,7 +206,6 @@ module qeciphy_tx_packet_gen (
          default : valid_bit_ptr_nxt = valid_bit_ptr + 'd1; // increment circularly (0-6)
       endcase
    end
-//   assign valid_bit_ptr_nxt = (faw_boundary_i || crc_boundary_i) ? 3'd0 : (valid_bit_ptr + 3'd1);
 
    always_ff @(posedge clk_i) begin
       if (!rst_n_i) begin

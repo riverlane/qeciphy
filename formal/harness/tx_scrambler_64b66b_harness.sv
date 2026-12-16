@@ -13,6 +13,7 @@ module tx_scrambler_64b66b_harness;
   // t/f Downstream (TX Block Control 64b66b)
   logic [DAT_W-1:0] tx_tdata_scb_o;
   logic tx_isfaw_o;
+  logic tx_scb_active_o;
   logic tx_tready_i; // backpressure from Block Control
 
   tx_scrambler_64b66b #(
@@ -22,11 +23,10 @@ module tx_scrambler_64b66b_harness;
   );
 
   // ------------ ASSUMES ------------ //
-  property tx_tdata_i_sticky;
+  property p_tx_tdata_i_sticky;
      @(posedge clk_i) disable iff (!rst_n_i)
         !tx_tready_o |=> $stable(tx_tdata_i);
   endproperty
-  asm_tx_tdata_i_sticky:
-    assume property (tx_tdata_i_sticky);
+  asm_p_tx_tdata_i_sticky: assume property (p_tx_tdata_i_sticky);
 
 endmodule //tx_scrambler_64b66b_harness
