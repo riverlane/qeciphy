@@ -30,17 +30,17 @@ module qeciphy_crc_compute_harness;
    // no stalls occuring throughout the sub-frame
    sequence s_data_crc_subframe_nostall;
       (!stall_i && !faw_boundary_i && !crc_boundary_i) [*6] ##1
-         (!faw_boundary_i && crc_boundary_i);
+      (!stall_i && !faw_boundary_i &&  crc_boundary_i);
    endsequence;
 
    // this sequence describes a sub-frame of [DW0, DW1, DW2, STALL, DW3, DW4, DW5, CRC]
    // NB: this is the s_data_crc_subframe_nostall sequence previously defined, but with a single
    // stall occuring after DW2.
    sequence s_data_crc_subframe_stall;
-      (!stall_i && !faw_boundary_i && !crc_boundary_i) [*3] ##1
-      (stall_i && !faw_boundary_i && !crc_boundary_i)       ##1
-      (!stall_i && !faw_boundary_i && !crc_boundary_i) [*3] ##1
-      (!faw_boundary_i && crc_boundary_i);
+      ( !stall_i && !faw_boundary_i && !crc_boundary_i) [*3] ##1
+      (  stall_i && !faw_boundary_i && !crc_boundary_i)      ##1
+      ( !stall_i && !faw_boundary_i && !crc_boundary_i) [*3] ##1
+      ( !stall_i && !faw_boundary_i &&  crc_boundary_i);
    endsequence;
 
    // -------------------------- ASSUMPTIONS -------------------------- //
@@ -52,18 +52,18 @@ module qeciphy_crc_compute_harness;
 
    // this sequence describes an 8b10b frame, which has a period of 64 clock cycles
    sequence s_8b10b_frame;
-      (faw_boundary_i && !crc_boundary_i)[*1] ##1
-      s_data_crc_subframe_nostall[*9]        ##1
-      (faw_boundary_i && !crc_boundary_i)[*1];
+      !stall_i && (faw_boundary_i && !crc_boundary_i)[*1] ##1
+      s_data_crc_subframe_nostall[*9]                     ##1
+      !stall_i && (faw_boundary_i && !crc_boundary_i)[*1];
    endsequence;
 
    // this sequence describes a 64b66b frame, which has a period of 66 clock cycles
    sequence s_64b66b_frame;
-      (faw_boundary_i && !crc_boundary_i)[*1]         ##1
-      s_data_crc_subframe_nostall[*4]                 ##1
-      s_data_crc_subframe_stall[*1]                   ##1
-      s_data_crc_subframe_nostall[*4]                 ##1
-      (stall_i && !faw_boundary_i && !crc_boundary_i) ##1
+      !stall_i && (faw_boundary_i && !crc_boundary_i)[*1] ##1
+      s_data_crc_subframe_nostall[*4]                     ##1
+      s_data_crc_subframe_stall[*1]                       ##1
+      s_data_crc_subframe_nostall[*4]                     ##1
+      (stall_i && !faw_boundary_i && !crc_boundary_i)     ##1
       (!stall_i && faw_boundary_i && !crc_boundary_i);
    endsequence;
 

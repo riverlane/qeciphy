@@ -34,6 +34,13 @@ module qeciphy_tx_packet_gen_checker (
 
    // ----------------- ASSERTIONS ----------------- //
 
+   // boundary detection and stall must be mutually exclusive
+   property p_boundary_detected_stall_i_mex;
+      @(posedge clk_i) disable iff (!rst_n_i)
+         !( (faw_boundary_i || crc_boundary_i)  && stall_i );
+   endproperty
+   ast_p_boundary_detected_stall_i_mex: assert property (p_boundary_detected_stall_i_mex);
+
    // When tx_off_i is asserted, no data should be transmitted after PIPELINE_DEPTH cycles
    property p_tx_off_implies_no_data;
       @(posedge clk_i) disable iff (!rst_n_i) tx_off_i |-> ##PIPELINE_DEPTH(m_axis_tdata_o == IDLE_WORD);

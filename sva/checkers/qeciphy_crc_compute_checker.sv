@@ -54,6 +54,15 @@ module qeciphy_crc_compute_checker (
       else if (faw_boundary_i) first_faw_seen_t <= 1'b1;
    end
 
+   // --------------- ASSERTIONS --------------- //
+
+   // boundary detection and stall must be mutually exclusive
+   property p_boundary_detected_stall_i_mex;
+      @(posedge clk_i) disable iff (!rst_n_i)
+         !( (faw_boundary_i || crc_boundary_i)  && stall_i );
+   endproperty
+   ast_p_boundary_detected_stall_i_mex: assert property (p_boundary_detected_stall_i_mex);
+
    // One-hot vectors for CRCxx reset and enables
    localparam CRC01_OHV_IDX = 3;
    localparam CRC23_OHV_IDX = 2;
