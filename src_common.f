@@ -28,3 +28,4 @@ src/qeciphy_rx_descrambler_64b66b.sv
 src/qeciphy_rx_block_ctrl_64b66b.sv
 src/qeciphy_rx_block_lock_64b66b_pkg.sv
 src/qeciphy_rx_block_lock_64b66b.sv
+src/qeciphy_rx_path_64b66b.sv
