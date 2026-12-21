@@ -136,23 +136,21 @@ module qeciphy_tx_packet_gen (
                                : qeciphy_pkg::IDLE_WORD;
 
    // Register stage 0 data
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         tdata_pipe[0] <= 64'd0;
-      end else begin
-         tdata_pipe[0] <= tdata_pipe_nxt[0];
-      end
-   end
+   always_ff @(posedge clk_i) begin:ff_tdp_0
+      if (!rst_n_i) tdata_pipe[0] <= '0;
+      else begin:nrst
+         if (!stall_i) tdata_pipe[0] <= tdata_pipe_nxt[0];
+      end:nrst
+   end:ff_tdp_0
 
    // Pipeline Stage 1 - Delay for CRC computation
    // Register stage 1 data
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         tdata_pipe[1] <= 64'd0;
-      end else begin
-         tdata_pipe[1] <= tdata_pipe[0];
-      end
-   end
+   always_ff @(posedge clk_i) begin:ff_tdp_1
+      if (!rst_n_i) tdata_pipe[1] <= '0;
+      else begin:nrst
+         if (!stall_i) tdata_pipe[1] <= tdata_pipe[0];
+      end:nrst
+   end:ff_tdp_1
 
    // Extract validation packet structure from stage 1
    assign vd_pkt_pipe[1] = qeciphy_pkg::qeciphy_vd_pkt_t'(tdata_pipe[1]);
@@ -169,16 +167,44 @@ module qeciphy_tx_packet_gen (
 
    // Pipeline Stage 2 - CRC insertion
    // Insert CRC-updated validation word in the correct position
-   assign tdata_pipe_nxt[2] = boundary_chars_enable_pipe[1] && crc_valid ? vd_pkt_pipe_nxt[2] : tdata_pipe[1];
+
+   // - Given that downstream stalls are single-cycle pulses and never b2b (characteristic
+   //   of 64b66b's 66-cycle frame), a data-pipeline stall (ie. stall_i) on cycle (t) is cleared on cycle (t+1).
+   //   This means that on cycle (t+1), next-state logic must still be pointing to the stalled packet on cycle (t).
+   //   If there is a new ingress packet on cycle (t+1), we are unable to service it on cycle (t+1) and
+   //   it must in turn be stalled or guaranteed to be sticky (to be cleared on cycle (t+2))
+   // - stall_crc_word acts as our signal on cycle (t+1), telling us which packet to service
+   logic stall_crc_word, stall_crc_word_q;
+   assign stall_crc_word = (boundary_chars_enable_pipe[1] && crc_valid) && stall_q;
+
+   always_ff @(posedge clk_i) begin
+      if (!rst_n_i) stall_crc_word_q <= '0;
+      else          stall_crc_word_q <= stall_crc_word;
+   end
+
+   always_comb begin
+      tdata_pipe_nxt[2] = 'x;
+
+      if (stall_crc_word) begin:svc
+         // cycle (t+1); point to stalled packet on cycle (t) and service the stall
+         tdata_pipe_nxt[2] = tdata_pipe[1];
+      end:svc
+      else begin:drn
+         if ( (boundary_chars_enable_pipe[1] && crc_valid) || // normal no-stall operation
+               stall_crc_word_q ) // cycle (t+2); drain the backlog (pkt ingressed on cycle (t+1))
+            tdata_pipe_nxt[2] = vd_pkt_pipe_nxt[2]; // NB: 64b66b periodicity and CRC engine guarantees that ingress packet is held steady
+         else
+            tdata_pipe_nxt[2] = tdata_pipe[1]; // resume draining from previous data-pipeline stage
+      end:drn
+   end
 
    // Register final output stage
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         tdata_pipe[2] <= 64'd0;
-      end else begin
-         tdata_pipe[2] <= tdata_pipe_nxt[2];
-      end
-   end
+   always_ff @(posedge clk_i) begin:ff_tdp_2
+      if (!rst_n_i) tdata_pipe[2] <= '0;
+      else begin:nrst
+         if (!stall_i) tdata_pipe[2] <= tdata_pipe_nxt[2];
+      end:nrst
+   end:ff_tdp_2
 
    // Track if current data is FAW through the pipeline
    always_ff @(posedge clk_i) begin
@@ -201,7 +227,7 @@ module qeciphy_tx_packet_gen (
 
    always_comb begin
       unique casez ( {(faw_boundary_i || crc_boundary_i), stall_i} )
-         2'b1?   : valid_bit_ptr_nxt = '0;                  // reset on boundary insertion
+         2'b10   : valid_bit_ptr_nxt = '0;                  // reset on boundary insertion
          2'b?1   : valid_bit_ptr_nxt = valid_bit_ptr;       // sticky on stall
          default : valid_bit_ptr_nxt = valid_bit_ptr + 'd1; // increment circularly (0-6)
       endcase

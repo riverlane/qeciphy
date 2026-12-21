@@ -167,7 +167,7 @@ module qeciphy_crc_compute (
    // CRC Enable, pipeline
    always_comb begin
       unique casez ({boundary_detected, stall_i})
-         2'b1? : enable_pipe_nxt = 6'h3;
+         2'b10 : enable_pipe_nxt = 6'h3;
          2'b?1 : enable_pipe_nxt = enable_pipe;
          default: enable_pipe_nxt = (enable_pipe << 1);
       endcase
@@ -188,7 +188,7 @@ module qeciphy_crc_compute (
    // Reset pipeline
    always_comb begin
       unique casez ({boundary_detected, stall_i})
-         2'b1? : rst_pipe_nxt = 7'b0000001;
+         2'b10 : rst_pipe_nxt = 7'b0000001;
          2'b?1 : rst_pipe_nxt = rst_pipe;
          default: rst_pipe_nxt = (rst_pipe << 1);
       endcase
