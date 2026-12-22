@@ -10,21 +10,9 @@ module qeciphy_rx_descrambler_64b66b_checker (
     input logic [63:0] tdata_o,   // Descrambled 64-bit block payload
     input logic        tvalid_o   // Output block valid
 );
+   import qeciphy_rxdescrambler_64b66b_pkg::*; // To import the descrambler reference function
 
    logic [0:57] func_state_int;  // To store the descrambler's state in between function runs.
-
-   //Function to compute the expected descrambled data
-   function automatic [63:0] rx_descrambler_64b66b_sw(input [63:0] data_in, input [0:57] func_state);
-      logic [0:57] state;
-      int i;
-      logic [63:0] descrambled_data;
-      state = func_state;
-      for (i = 0; i < 64; i++) begin
-         descrambled_data[i] = data_in[i] ^ state[38] ^ state[57];
-         state = {data_in[i], state[0:56]};
-      end
-      rx_descrambler_64b66b_sw = descrambled_data;
-   endfunction
 
    //Keeping the state of the function in a register.
    always_ff @(posedge clk_i) begin

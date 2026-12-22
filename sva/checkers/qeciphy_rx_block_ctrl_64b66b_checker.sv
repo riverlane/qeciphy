@@ -14,12 +14,22 @@ module qeciphy_rx_block_ctrl_64b66b_checker (
 
    // Property to check that tvalid_o should be assigned one clock cycle after tvalid_i
    property p_tvalid;
-      @(posedge clk_i) disable iff (!rst_n_i) datavalid_i |=> tvalid_o;
+      @(posedge clk_i) $past (rst_n_i) |-> tvalid_o == $past(datavalid_i);
    endproperty
 
    p_tvalid_A :
    assert property (p_tvalid)
    else $fatal(1, "Tvalid_o assertion error at %m.");
+
+   //Property that checks that once aligned_o is set, remains set until !rst_n_i
+   property p_aligned_o;
+      @(posedge clk_i)  disable iff (!rst_n_i)
+         aligned_o |=> aligned_o;
+   endproperty
+
+   p_aligned_o_A:
+   assert property (p_aligned_o)
+   else $fatal(1, "aligned_o assertion error at %m.");
 
    //Property to check that data_i is passed to data_o
    property p_tdata;
@@ -57,12 +67,12 @@ module qeciphy_rx_block_ctrl_64b66b_checker (
    else $fatal(1, "aligned_o error after reset de-assertion @%m");
 
    //Property to check that aligned_o is 1 when datavalid_i is asserted.
-   property p_aligned_o;
+   property p_aligned_set_o;
       @(posedge clk_i) disable iff (!rst_n_i) datavalid_i |=> (aligned_o == '1);
    endproperty
 
-   p_aligned_o_A :
-   assert property (p_aligned_o)
+   p_aligned_set_o_A :
+   assert property (p_aligned_set_o)
    else $fatal(1, "datavalid_i assertion error at %m.");
 
 endmodule  //qeciphy_rx_block_ctrl_64b66b_checker

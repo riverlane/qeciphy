@@ -162,6 +162,15 @@ module qeciphy_rx_block_lock_64b66b #(
    // =========================================================================
 
    assign gearboxslip_o = (fsm_q == SLIP);  //RXGEARBOXSLIP is High for a single cycle, when the state machine is in the SLIP state.
-   assign rx_datapath_resetn_o = (fsm_q != RESET);  // Generating the (active low) datapath reset pulse.
    assign block_lock_o = block_lock_q;  //Assign the register to the output
+
+   // Generating the (active low) datapath reset pulse.
+   // rx_datapath_resetn_o is registered as it will be interfaced with the transceiver interface, which is in different clock domain. 
+   always @ (posedge clk_i) begin
+      if (!rst_n_i)
+         rx_datapath_resetn_o <='1;
+      else
+         rx_datapath_resetn_o <= (fsm_d != RESET);
+   end
+
 endmodule  // qeciphy_rx_block_lock_64b66b

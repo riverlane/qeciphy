@@ -83,6 +83,16 @@ module qeciphy_rx_block_lock_64b66b_checker
    assert property (p_block_lock_o)
    else $fatal(1, "Block lock assignment error at %m.");
 
+   //Property to check that SH_CNT_MAX (64) valid headers will trigger the block_lock
+   property p_block_lock_o_rev;
+      @(posedge clk_i) disable iff (!rst_n_i) 
+         sh_valid_count == (SH_CNT_MAX) |-> (block_lock_o=='1);
+   endproperty
+
+   p_block_lock_o_rev_A :
+   assert property (p_block_lock_o_rev)
+   else $fatal(1, "Block lock assignment-reverse check error at %m.");   
+
    // Logic that counts SH_INVALID_CNT_MAX (16) invalid headers, once block lock is assigned
    // Used to check when the lock is lost
    logic [SH_INVALID_CNT_WIDTH-1:0] sh_invalid_count;
@@ -113,6 +123,17 @@ module qeciphy_rx_block_lock_64b66b_checker
    assert property (p_lock_lost)
    else $fatal(1, "Lock lost assignment error at %m.");
 
+   //Property to verify that after SH_INVALID_CNT_MAX (16) invalid headers in an SH_CNT_MAX (64) window, 
+   //block_lock_o is deasserted 
+   property p_lock_lost_rev;
+      @(posedge clk_i) disable iff (!rst_n_i) 
+         sh_invalid_count == (SH_INVALID_CNT_MAX) |-> (block_lock_o=='0);
+   endproperty
+
+   p_lock_lost_rev_A :
+   assert property (p_lock_lost_rev)
+   else $fatal(1, "Lock lost assignment-reverse check error at %m.");
+
    //Logic to count the number of slips
    logic [SLIP_CNT_WIDTH-1:0] slip_count;
    always @(posedge clk_i) begin
@@ -141,6 +162,16 @@ module qeciphy_rx_block_lock_64b66b_checker
    assert property (p_slip_state)
    else $fatal(1, "SLIP state transition error at %m.");
 
+   //Property to check that gearboxslip_o is a once clock cycle pulse
+   property p_gearboxslip_o_pulse;
+      @(posedge clk_i) disable iff (!rst_n_i) 
+         (gearboxslip_o=='1) |=> (gearboxslip_o=='0) && ($past(gearboxslip_o,2)=='0);
+   endproperty
+
+   p_gearboxslip_o_pulse_A :
+   assert property (p_gearboxslip_o_pulse)
+   else $fatal(1, "gearboxslip_o pulse error at %m.");
+
    //Property to verify the transition from SLIP to SLIP_WAIT
    property p_slip_wait_state;
       @(posedge clk_i) disable iff (!rst_n_i) state == SLIP_WAIT |-> ($past(
@@ -154,25 +185,15 @@ module qeciphy_rx_block_lock_64b66b_checker
    assert property (p_slip_wait_state)
    else $fatal(1, "SLIP_WAIT state transition error at %m.");
 
-   //Logic to count the idle cycles (SLIP_WAIT_CYCLES) after a gearbox slip has been issued.
-   logic [WAIT_CNT_WIDTH:0] slip_wait_counter;
-   always @(posedge clk_i) begin
-      if (!rst_n_i || slip_wait_counter == (SLIP_WAIT_CYCLES - 1)) begin
-         slip_wait_counter <= '0;
-      end else if (state == SLIP_WAIT) begin
-         slip_wait_counter <= slip_wait_counter + 1'b1;
-      end
-   end
-
-   //Verify that SLIP_WAIT state waits for SLIP_WAIT_CYCLES (32) clock cycles before transitioning
-   //to TEST_SH state again
+   // Verify that SLIP_WAIT state transitions to TEST_SH state no earlier than SLIP_WAIT_CYCLES (32) clock cycles
    property p_slip_wait_delay;
-      @(posedge clk_i) disable iff (!rst_n_i) (state == SLIP_WAIT && (slip_wait_counter == (SLIP_WAIT_CYCLES - 1))) |=> state == TEST_SH;
+      @(posedge clk_i) disable iff (!rst_n_i) 
+      gearboxslip_o |=> (state == SLIP_WAIT)[*SLIP_WAIT_CYCLES] ##1 state == TEST_SH;
    endproperty
 
    p_slip_wait_delay_A :
    assert property (p_slip_wait_delay)
-   else $fatal(1, "SLIP_WAIT state-delay error at %m.");
+   else $fatal(1, "SLIP_WAIT state transition error at %m.");
 
    //Property to verify the transition to RESET
    property p_reset_state;
@@ -187,26 +208,17 @@ module qeciphy_rx_block_lock_64b66b_checker
    assert property (p_reset_state)
    else $fatal(1, "RESET state transition error at %m.");
 
-   //Logic to count the number of RESET_HOLD_CYCLES (256) before going back to TEST_SH
-   logic [WAIT_CNT_WIDTH:0] reset_wait_counter;
-   always @(posedge clk_i) begin
-      if (!rst_n_i || reset_wait_counter == (RESET_HOLD_CYCLES - 1)) begin
-         reset_wait_counter <= '0;
-      end else if (state == RESET) begin
-         reset_wait_counter <= reset_wait_counter + 1'b1;
-      end
-   end
-
-   //Verify that reset waits for RESET_HOLD_CYCLES (256) before going back to TEST_SH
+   //Verify that RESET state waits for RESET_HOLD_CYCLES (256) before going back to TEST_SH
    property p_reset_delay;
-      @(posedge clk_i) disable iff (!rst_n_i) (state == RESET && (reset_wait_counter == (RESET_HOLD_CYCLES - 1))) |=> state == TEST_SH;
+      @(posedge clk_i) disable iff (!rst_n_i) 
+         $fell(rx_datapath_resetn_o) |-> (state == RESET)[*RESET_HOLD_CYCLES] ##1 state == TEST_SH;
    endproperty
 
    p_reset_delay_A :
    assert property (p_reset_delay)
    else $fatal(1, "RESET state-delay error at %m.");
 
-   //Verify the rx_datapath_resetn_o is asserted only in RESET state
+   //Verify that RESET state asserts rx_datapath_resetn_o
    property p_datapath_reset;
       @(posedge clk_i) disable iff (!rst_n_i) (state == RESET) |-> !rx_datapath_resetn_o;
    endproperty
@@ -214,5 +226,16 @@ module qeciphy_rx_block_lock_64b66b_checker
    p_datapath_reset_A :
    assert property (p_datapath_reset)
    else $fatal(1, "Datapath reset assertion error at %m.");
+
+
+   // Verify that rx_datapath_resetn_o is not asserted by any other state but RESET
+   property p_datapath_reset_rev;
+      @(posedge clk_i) disable iff (!rst_n_i) 
+         (state != RESET) |-> rx_datapath_resetn_o;
+   endproperty
+
+   p_datapath_reset_rev_A :
+   assert property (p_datapath_reset_rev)
+   else $fatal(1, "Datapath reset reverse assertion error at %m.");
 
 endmodule  //qeciphy_rx_block_lock_64b66b_checker

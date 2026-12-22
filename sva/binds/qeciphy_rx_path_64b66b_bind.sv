@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Riverlane Ltd.
 // Original authors: Lenos Ioannou
 
-bind qeciphy_rx_path_64b66b qeciphy_rx_path_64b66b_checker i_qeciphy_rx_block_lock_64b66b_bind (
+bind qeciphy_rx_path_64b66b qeciphy_rx_path_64b66b_checker i_qeciphy_rx_path_64b66b_bind (
     .clk_i               (clk_i),                 // RX clock
     .rst_n_i             (rst_n_i),               // Active-low reset (block lock)
     .tdata_i             (tdata_i),               // Scrambled data in
