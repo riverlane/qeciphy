@@ -29,9 +29,12 @@ module qeciphy_tx_packet_gen_checker (
    import qeciphy_pkg::*;
    localparam PIPELINE_DEPTH = 3;
 
-   // for an arbitrary ingress-pkt through the data-pipeline, we track if stall_i is ever asserted throughout
-   // the pipeline's latency
-   let did_pipeline_stall = $rose(stall_i) || $past($rose(stall_i), PIPELINE_DEPTH-2) || $past($rose(stall_i), PIPELINE_DEPTH-1);
+   // for an arbitrary ingress-pkt (could be CRC/FAW or axi.s tdata) entering the 3-stage data-pipeline, we track
+   // if stall_i is ever asserted as the pkt traverses the pipeline. Note that this sequence is meant to be used as
+   // (trigger) ##(PIPELINE_DEPTH) |-> (did_pipeline_stall).
+   let did_pipeline_stall = $rose(stall_i) ||                           // pkt stalled at tdata_pipe[2] (ie. stage-2)
+                            $past($rose(stall_i), PIPELINE_DEPTH-2) ||  // pkt stalled at tdata_pipe[1] (ie. stage-1)
+                            $past($rose(stall_i), PIPELINE_DEPTH-1);    // pkt stalled at tdata_pipe[0] (ie. stage-0)
 
    qeciphy_vd_pkt_t vd_pkt;
    assign vd_pkt = qeciphy_vd_pkt_t'(m_axis_tdata_o); // valid ( PIPELINE_DEPTH + 1(did_pipeline_stall) ) cycles after crc_boundary_i (1 is indicator func)
@@ -75,34 +78,34 @@ module qeciphy_tx_packet_gen_checker (
    else $error("While transmitter is idle, non-idle egress-pkts are not correctly associated with ingress-pkts");
 
    // Correct valid bits should be transmitted on CRC boundary
-   logic [5:0] dvm_wdat_vec; // history-vector of dvm_wdat
-   logic       dvm_wdat;     // write-data into data_valid_mask
+   logic [5:0] dvm_hist; // history-buffer of dvm_wdat
+   logic       dvm_wdat; // write-data into data_valid_mask
 
    assign dvm_wdat = s_axis_tvalid_i && s_axis_tready_o;
-   // - build a history of writes into data_valid_buffer. Importantly, note the gating condition of !stall_i
-   //   when the gating condition is not met, this implicitly skips over a cycle. Consider for 64b66b encoding...
-   //    i=1, !stall_i; dvm_wdat_vec[5] = $past(dvm_wdat, 1); wdat into data_valid_mask[5]
-   //    i=2, !stall_i; dvm_wdat_vec[4] = $past(dvm_wdat, 2); wdat into data_valid_mask[4]
-   //    i=3, !stall_i; dvm_wdat_vec[3] = $past(dvm_wdat, 3); wdat into data_valid_mask[3]
-   //    i=4,  stall_i; dvm_wdat_vec[2] = $past(dvm_wdat, 5); wdat into data_valid_mask[2]. note the skip!
-   //    i=5, !stall_i; dvm_wdat_vec[1] = $past(dvm_wdat, 6); wdat into data_valid_mask[1]. note the skip!
-   //    i=6, !stall_i; dvm_wdat_vec[0] = $past(dvm_wdat, 7); wdat into data_valid_mask[0]. note the skip!
-   // - assign sigA = $past(sigB, ...)
-   //    NB: this is guaranteed race-free. LRM guarantees when assign is used in property, it will be prepone-region
-   for (genvar i=1; i<$bits(dvm_wdat_vec)+1; i++) begin: g_dvm_wdat_vec
-      assign dvm_wdat_vec[$bits(dvm_wdat_vec)-i] = $past(dvm_wdat, i, !stall_i, @(posedge clk_i));
-   end:g_dvm_wdat_vec
+
+   // - build a shift-reg holding the history of writes into data_valid_buffer.
+   // - this is equivalent to the genvar loop below, but more formal friendly to control state space
+   //    - each $past() chain is not completely independent of each other. They can be collapsed into a shift-reg to reduce state-space
+   //    - each $past() chain has unconstrained start values, even though they are related. explicitly reset shift-reg to control state-space
+   always_ff @(posedge clk_i) begin
+      if (!rst_n_i) dvm_hist <= '0;
+      else begin:nrst
+         if (!stall_i) dvm_hist <= {dvm_wdat, dvm_hist[$left(dvm_hist) : 1]};
+      end:nrst
+   end
+   //for (genvar i=1; i<$bits(dvm_hist)+1; i++)
+   //   assign dvm_hist[$bits(dvm_hist)-i] = $past(dvm_wdat, i, !stall_i, @(posedge clk_i));
 
    property p_correct_valid_bits_on_crc_boundary;
       bit off_idle;
-      logic [$left(dvm_wdat_vec):0] dvm_wdat_vec_s;
+      logic [$left(dvm_hist):0] dvm_hist_s;
       @(posedge clk_i) disable iff (!rst_n_i)
          (crc_boundary_i,
           off_idle = (tx_off_i || tx_idle_i),
-          dvm_wdat_vec_s = dvm_wdat_vec     )  ##(PIPELINE_DEPTH)
+          dvm_hist_s = dvm_hist            )  ##(PIPELINE_DEPTH)
             ( (did_pipeline_stall ##1 1'b1) or !did_pipeline_stall ) |->
               ( off_idle ? vd_pkt.valids == '0
-                         : vd_pkt.valids == dvm_wdat_vec_s );
+                         : vd_pkt.valids == dvm_hist_s );
    endproperty
    p_correct_valid_bits_on_crc_boundary_A :
    assert property (p_correct_valid_bits_on_crc_boundary)
