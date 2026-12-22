@@ -8,6 +8,7 @@ bind qeciphy_tx_channelencoder qeciphy_tx_channelencoder_checker i_qeciphy_tx_ch
     .s_axis_tdata_i      (s_axis_tdata_i),
     .s_axis_tvalid_i     (s_axis_tvalid_i),
     .s_axis_tready_o     (s_axis_tready_o),
+    .m_axis_tready_i     (m_axis_tready_i),
     .m_axis_tdata_o      (m_axis_tdata_o),
     .m_axis_tdata_isfaw_o(m_axis_tdata_isfaw_o),
     .link_enable_i       (link_enable_i),

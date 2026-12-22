@@ -1,3 +1,5 @@
+// vim: set ts=3 sw=3 et :
+
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Riverlane Ltd.
 // Original authors: Aniket Datta
@@ -23,7 +25,8 @@ module qeciphy_tx_channelencoder (
     input  logic        rst_n_i,               // Active-low reset
     input  logic [63:0] s_axis_tdata_i,        // Input user data stream
     input  logic        s_axis_tvalid_i,       // Input data valid signal
-    output logic        s_axis_tready_o,       // Ready to accept input data
+    output logic        s_axis_tready_o,       // Ready to accept input data from upstream
+    input  logic        m_axis_tready_i,       // Backpressure from downstream
     output logic [63:0] m_axis_tdata_o,        // Output data stream
     output logic        m_axis_tdata_isfaw_o,  // Output indicates if m_axis_tdata is FAW
     input  logic        link_enable_i,         // Link enable control
@@ -58,6 +61,7 @@ module qeciphy_tx_channelencoder (
    qeciphy_tx_boundary_gen tx_boundary_gen_inst (
        .clk_i                (clk_i),                // Clock input
        .rst_n_i              (rst_n_i),              // Active-low reset
+       .stall_i              (!m_axis_tready_i),
        .almost_faw_boundary_o(almost_faw_boundary),  // Early FAW boundary warning output
        .faw_boundary_o       (faw_boundary),         // FAW boundary timing output
        .crc_boundary_o       (crc_boundary)          // CRC boundary timing output
@@ -74,6 +78,7 @@ module qeciphy_tx_channelencoder (
        .s_axis_tdata_i      (s_axis_tdata_i),        // Input user data stream
        .s_axis_tvalid_i     (s_axis_tvalid_i),       // Input data valid signal
        .s_axis_tready_o     (s_axis_tready_o),       // Ready to accept input data output
+       .stall_i             (!m_axis_tready_i),
        .m_axis_tdata_o      (m_axis_tdata_o),        // Output data stream
        .m_axis_tdata_isfaw_o(m_axis_tdata_isfaw_o),  // Output indicates if m_axis_tdata is FAW
        .tx_off_i            (tx_off),                // TX off state from qeciphy_tx_controller

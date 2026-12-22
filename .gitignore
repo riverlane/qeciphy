@@ -26,3 +26,4 @@ verdiLog/
 *.xml
 *.fsdb
 vc_hdrs.h
+*.swp

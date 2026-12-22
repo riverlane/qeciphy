@@ -1,3 +1,5 @@
+// vim: set ts=3 sw=3 et :
+
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Riverlane Ltd.
 // Original authors: Aniket Datta
@@ -7,7 +9,8 @@
 //------------------------------------------------------------------------------
 // This module implements a 3-stage pipeline for transmit packet generation in
 // the QECIPHY, handling Frame Alignment Words (FAW), CRC computation,
-// and validation packet insertion.
+// and validation packet insertion. For 64b66b encoding utilising sync gearbox,
+// downstream stall signals are also handled to ensure packet generation integrity.
 //
 // Operation:
 // - Stage 0: Multiplexes between Frame Alignment Words, Validation Words, user data, and idle words
@@ -29,56 +32,60 @@
 `include "qeciphy_pkg.sv"
 
 module qeciphy_tx_packet_gen (
-    input  logic        clk_i,                 // Clock input
-    input  logic        rst_n_i,               // Active-low reset
-    input  logic        faw_boundary_i,        // FAW boundary
-    input  logic        crc_boundary_i,        // CRC boundary
-    input  logic [63:0] s_axis_tdata_i,        // Input user data stream
-    input  logic        s_axis_tvalid_i,       // Input data valid signal
-    output logic        s_axis_tready_o,       // Ready to accept input data
-    output logic [63:0] m_axis_tdata_o,        // Output data stream
-    output logic        m_axis_tdata_isfaw_o,  // Output indicates if m_axis_tdata is FAW
-    input  logic        tx_off_i,              // Transmission off (forces idle words)
-    input  logic        tx_idle_i,             // Transmission idle state
-    input  logic        tx_active_i,           // Transmission active state
-    input  logic        rx_rdy_i               // Receiver ready status to transmit
+    input  logic        clk_i,                // Clock input
+    input  logic        rst_n_i,              // Active-low reset
+    input  logic        faw_boundary_i,       // FAW boundary
+    input  logic        crc_boundary_i,       // CRC boundary
+    input  logic [63:0] s_axis_tdata_i,       // Input user data stream
+    input  logic        s_axis_tvalid_i,      // Input data valid signal
+    output logic        s_axis_tready_o,      // Ready to accept input data
+    input  logic        stall_i,              // stall from downstream sync gearbox. active iff utilising 64b66b encoding
+    output logic [63:0] m_axis_tdata_o,       // Output data stream
+    output logic        m_axis_tdata_isfaw_o, // Output indicates if m_axis_tdata is FAW
+    input  logic        tx_off_i,             // Transmission off (forces idle words); NB: this aliases to (!tx_active_i && !tx_idle_i)
+    input  logic        tx_idle_i,            // Transmission idle state
+    input  logic        tx_active_i,          // Transmission active state
+    input  logic        rx_rdy_i              // Receiver ready status to transmit
 );
 
    // 3-stage data pipeline for packet generation
-   logic                         [63:0] tdata_pipe                                                                      [0:2];  // Pipeline data registers [stage0, stage1, stage2]
-   logic                         [63:0] tdata_pipe_nxt                                                                  [0:2];  // Next values for pipeline data
+   logic [63:0] tdata_pipe [0:2];     // Pipeline data registers [stage0, stage1, stage2]
+   logic [63:0] tdata_pipe_nxt [0:2]; // Next values for pipeline data
 
    // 3 stage pipeline to track if data is FAW
-   logic                                tdata_isfaw_pipe                                                                [0:2];
+   logic tdata_isfaw_pipe [0:2];
 
    // Valid bit tracking for data segments  
-   logic                         [ 5:0] data_valid_mask;  // Bitmask tracking which data segments contain valid data
-   logic                         [ 2:0] valid_bit_ptr;  // Circular pointer to current valid bit position (0-5)
-   logic                         [ 2:0] valid_bit_ptr_nxt;  // Next value for valid bit pointer
+   logic [5:0] data_valid_mask;   // Bitmask tracking which data segments contain valid data
+   logic [2:0] valid_bit_ptr;     // Circular pointer to current valid bit position (0-5)
+   logic [2:0] valid_bit_ptr_nxt; // Next value for valid bit pointer
 
    // CRC computation results for different data lanes
-   logic                         [15:0] crc01_calc;  // CRC result for data words 0-1
-   logic                         [15:0] crc23_calc;  // CRC result for data words 2-3  
-   logic                         [15:0] crc45_calc;  // CRC result for data words 4-5
-   logic                         [ 7:0] crcvw_calc;  // CRC result for valid word field
-   logic                                crc_valid;  // CRC computation valid flag from qeciphy_crc_compute module
+   logic [15:0] crc01_calc; // CRC result for data words 0-1
+   logic [15:0] crc23_calc; // CRC result for data words 2-3
+   logic [15:0] crc45_calc; // CRC result for data words 4-5
+   logic [7:0]  crcvw_calc; // CRC result for valid word field
+   logic        crc_valid;  // CRC computation valid flag from qeciphy_crc_compute module
 
    // Delayed boundary signals for pipeline synchronization
-   logic                                faw_boundary_q;  // Registered FAW boundary signal
-   logic                                crc_boundary_q;  // Registered CRC boundary signal
+   logic stall_q;         // Registered stall signal (f downstream sync gearbox)
+   logic faw_boundary_q;  // Registered FAW boundary signal
+   logic crc_boundary_q;  // Registered CRC boundary signal
 
    // Control signals for packet generation modes
-   logic                                boundary_chars_enable;  // Enable boundary character insertion (FAW/CRC packets)
-   logic                         [ 1:0] boundary_chars_enable_pipe;  // 2-stage pipeline of boundary enable signal
-   logic                                data_enable;  // Enable user data transmission
+   logic       boundary_chars_enable;      // Enable boundary character insertion (FAW/CRC packets)
+   logic [1:0] boundary_chars_enable_pipe; // 2-stage pipeline of boundary enable signal
+   logic       data_enable;                // Enable user data transmission
 
    // Packet structure instances
-   qeciphy_pkg::qeciphy_faw_t           faw;  // Frame Alignment Word
-   qeciphy_pkg::qeciphy_vd_pkt_t        vd_pkt_pipe                                                                     [0:2];  // Validation Word pipeline 
-   qeciphy_pkg::qeciphy_vd_pkt_t        vd_pkt_pipe_nxt                                                                 [0:2];  // Next values for validation Word pipeline
+   qeciphy_pkg::qeciphy_faw_t    faw;                   // Frame Alignment Word
+   qeciphy_pkg::qeciphy_vd_pkt_t vd_pkt_pipe [0:2];     // Validation Word pipeline
+   qeciphy_pkg::qeciphy_vd_pkt_t vd_pkt_pipe_nxt [0:2]; // Next values for validation Word pipeline
 
-   // Ready when active and not inserting boundary characters
-   assign s_axis_tready_o = tx_active_i && !faw_boundary_i && !crc_boundary_i;
+   // Ready when...
+   // - active and not inserting boundary characters
+   // - downstream sync gearbox is not stalled
+   assign s_axis_tready_o = ( tx_active_i && !faw_boundary_i && !crc_boundary_i ) && (!stall_i);
 
    // Output from final pipeline stage
    assign m_axis_tdata_o = tdata_pipe[2];
@@ -129,23 +136,21 @@ module qeciphy_tx_packet_gen (
                                : qeciphy_pkg::IDLE_WORD;
 
    // Register stage 0 data
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         tdata_pipe[0] <= 64'd0;
-      end else begin
-         tdata_pipe[0] <= tdata_pipe_nxt[0];
-      end
-   end
+   always_ff @(posedge clk_i) begin:ff_tdp_0
+      if (!rst_n_i) tdata_pipe[0] <= '0;
+      else begin:nrst
+         if (!stall_i) tdata_pipe[0] <= tdata_pipe_nxt[0];
+      end:nrst
+   end:ff_tdp_0
 
    // Pipeline Stage 1 - Delay for CRC computation
    // Register stage 1 data
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         tdata_pipe[1] <= 64'd0;
-      end else begin
-         tdata_pipe[1] <= tdata_pipe[0];
-      end
-   end
+   always_ff @(posedge clk_i) begin:ff_tdp_1
+      if (!rst_n_i) tdata_pipe[1] <= '0;
+      else begin:nrst
+         if (!stall_i) tdata_pipe[1] <= tdata_pipe[0];
+      end:nrst
+   end:ff_tdp_1
 
    // Extract validation packet structure from stage 1
    assign vd_pkt_pipe[1] = qeciphy_pkg::qeciphy_vd_pkt_t'(tdata_pipe[1]);
@@ -162,16 +167,44 @@ module qeciphy_tx_packet_gen (
 
    // Pipeline Stage 2 - CRC insertion
    // Insert CRC-updated validation word in the correct position
-   assign tdata_pipe_nxt[2] = boundary_chars_enable_pipe[1] && crc_valid ? vd_pkt_pipe_nxt[2] : tdata_pipe[1];
+
+   // - Given that downstream stalls are single-cycle pulses and never b2b (characteristic
+   //   of 64b66b's 66-cycle frame), a data-pipeline stall (ie. stall_i) on cycle (t) is cleared on cycle (t+1).
+   //   This means that on cycle (t+1), next-state logic must still be pointing to the stalled packet on cycle (t).
+   //   If there is a new ingress packet on cycle (t+1), we are unable to service it on cycle (t+1) and
+   //   it must in turn be stalled or guaranteed to be sticky (to be cleared on cycle (t+2))
+   // - stall_crc_word acts as our signal on cycle (t+1), telling us which packet to service
+   logic stall_crc_word, stall_crc_word_q;
+   assign stall_crc_word = (boundary_chars_enable_pipe[1] && crc_valid) && stall_q;
+
+   always_ff @(posedge clk_i) begin
+      if (!rst_n_i) stall_crc_word_q <= '0;
+      else          stall_crc_word_q <= stall_crc_word;
+   end
+
+   always_comb begin
+      tdata_pipe_nxt[2] = 'x;
+
+      if (stall_crc_word) begin:svc
+         // cycle (t+1); point to stalled packet on cycle (t) and service the stall
+         tdata_pipe_nxt[2] = tdata_pipe[1];
+      end:svc
+      else begin:drn
+         if ( (boundary_chars_enable_pipe[1] && crc_valid) || // normal no-stall operation
+               stall_crc_word_q ) // cycle (t+2); drain the backlog (pkt ingressed on cycle (t+1))
+            tdata_pipe_nxt[2] = vd_pkt_pipe_nxt[2]; // NB: 64b66b periodicity and CRC engine guarantees that ingress packet is held steady
+         else
+            tdata_pipe_nxt[2] = tdata_pipe[1]; // resume draining from previous data-pipeline stage
+      end:drn
+   end
 
    // Register final output stage
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         tdata_pipe[2] <= 64'd0;
-      end else begin
-         tdata_pipe[2] <= tdata_pipe_nxt[2];
-      end
-   end
+   always_ff @(posedge clk_i) begin:ff_tdp_2
+      if (!rst_n_i) tdata_pipe[2] <= '0;
+      else begin:nrst
+         if (!stall_i) tdata_pipe[2] <= tdata_pipe_nxt[2];
+      end:nrst
+   end:ff_tdp_2
 
    // Track if current data is FAW through the pipeline
    always_ff @(posedge clk_i) begin
@@ -192,8 +225,13 @@ module qeciphy_tx_packet_gen (
       end
    end
 
-   // Reset pointer on boundary insertion, otherwise increment circularly (0-5)
-   assign valid_bit_ptr_nxt = (faw_boundary_i || crc_boundary_i) ? 3'd0 : (valid_bit_ptr + 3'd1);
+   always_comb begin
+      unique casez ( {(faw_boundary_i || crc_boundary_i), stall_i} )
+         2'b10   : valid_bit_ptr_nxt = '0;                  // reset on boundary insertion
+         2'b?1   : valid_bit_ptr_nxt = valid_bit_ptr;       // sticky on stall
+         default : valid_bit_ptr_nxt = valid_bit_ptr + 'd1; // increment circularly (0-6)
+      endcase
+   end
 
    always_ff @(posedge clk_i) begin
       if (!rst_n_i) begin
@@ -212,22 +250,14 @@ module qeciphy_tx_packet_gen (
       end
    end
 
-   // Delay FAW boundary signal for CRC computation timing synchronization
+   // Delayed FAW/CRC/Stall signals for CRC computation timing synchronization
    always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         faw_boundary_q <= 1'b0;
-      end else begin
+      if (!rst_n_i) {faw_boundary_q, crc_boundary_q, stall_q} <= '0;
+      else begin:nrst
          faw_boundary_q <= faw_boundary_i;
-      end
-   end
-
-   // Delay CRC boundary signal for CRC computation timing synchronization  
-   always_ff @(posedge clk_i) begin
-      if (!rst_n_i) begin
-         crc_boundary_q <= 1'b0;
-      end else begin
          crc_boundary_q <= crc_boundary_i;
-      end
+         stall_q        <= stall_i;
+      end:nrst
    end
 
    // Instantiate CRC computation module
@@ -236,6 +266,7 @@ module qeciphy_tx_packet_gen (
        .rst_n_i       (rst_n_i),         // Active-low reset  
        .faw_boundary_i(faw_boundary_q),  // Delayed FAW boundary for sync
        .crc_boundary_i(crc_boundary_q),  // Delayed CRC boundary for sync
+       .stall_i       (stall_q),         // Delayed stall signal for sync
        .tdata_i       (tdata_pipe[0]),   // Data input from pipeline stage 0
        .crc01_o       (crc01_calc),      // CRC result for data words 0-1
        .crc23_o       (crc23_calc),      // CRC result for data words 2-3
